@@ -1,532 +1,322 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>LeakGuard - Monitoring Kebocoran Pipa</title>
-    <!-- Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Font Awesome -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <!-- Chart.js -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <!-- MQTT.js (Library untuk koneksi IoT) -->
-    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
-    <!-- Google Fonts -->
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    fontFamily: { sans: ['Inter', 'sans-serif'] },
-                    colors: {
-                        brand: {
-                            light: '#e8f5e9',
-                            DEFAULT: '#2e7d32',
-                            dark: '#1b5e20',
-                        },
-                        danger: {
-                            light: '#ffebee',
-                            DEFAULT: '#d32f2f',
-                        }
-                    }
-                }
-            }
-        }
-    </script>
-    <style>
-        body { background-color: #f3f8f4; }
-        .gauge-container { position: relative; width: 100%; height: 120px; overflow: hidden; }
-        .gauge-background { fill: none; stroke: #e5e7eb; stroke-width: 20; stroke-linecap: round; }
-        .gauge-progress { fill: none; stroke-width: 20; stroke-linecap: round; transition: stroke-dashoffset 1s ease-out, stroke 0.3s; }
-        .gauge-text { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); text-align: center; }
-        .chart-container { position: relative; height: 250px; width: 100%; }
-        .log-container::-webkit-scrollbar { width: 6px; }
-        .log-container::-webkit-scrollbar-track { background: #f1f1f1; border-radius: 10px; }
-        .log-container::-webkit-scrollbar-thumb { background: #c1c1c1; border-radius: 10px; }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LeakGuard - Monitoring Kebocoran Pipa</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1"></script>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script>
+tailwind.config={theme:{extend:{fontFamily:{sans:['Inter','sans-serif']},colors:{brand:{light:'#e8f5e9',DEFAULT:'#2e7d32',dark:'#1b5e20'},danger:{light:'#ffebee',DEFAULT:'#d32f2f'}}}}}
+</script>
+<style>
+body{background:#f3f8f4}
+.gauge-wrap{position:relative;height:110px;width:12rem;margin:0 auto}
+.g-bg{fill:none;stroke:#e5e7eb;stroke-width:12;stroke-linecap:round}
+.g-fg{fill:none;stroke-width:12;stroke-linecap:round;transition:stroke-dashoffset .6s ease-out,stroke .3s}
+.g-text{position:absolute;bottom:0;left:50%;transform:translateX(-50%);text-align:center}
+.chart-box{position:relative;height:250px;width:100%}
+.nav-on{background:#e8f5e9;color:#2e7d32;font-weight:500}
+@media print{aside,.no-print{display:none!important}body{display:block!important;height:auto!important;overflow:visible!important}main{overflow:visible!important}}
+</style>
 </head>
 <body class="text-gray-800 font-sans antialiased flex h-screen overflow-hidden">
 
-    <!-- SIDEBAR -->
-    <aside class="w-64 bg-white border-r border-gray-200 flex flex-col h-full z-10">
-        <div class="p-6">
-            <h1 class="text-2xl font-bold text-brand">LeakGuard</h1>
-            <p class="text-xs text-gray-500 mt-1">Monitoring Kebocoran Pipa</p>
-        </div>
-        
-        <nav class="flex-1 px-4 space-y-2 mt-4">
-            <p class="text-xs font-semibold text-gray-400 px-2 mb-2 uppercase tracking-wider">Menu Utama</p>
-            <a href="#" onclick="switchPage('dashboard')" id="nav-dashboard" class="flex items-center px-4 py-3 bg-brand-light text-brand font-medium rounded-lg">
-                Dashboard
-            </a>
-            <a href="#" onclick="switchPage('historis')" id="nav-historis" class="flex items-center px-4 py-3 text-gray-600 hover:bg-gray-50 rounded-lg">
-                Historis
-            </a>
-            <a href="#" class="flex items-center px-4 py-3 text-gray-600 hover:bg-gray-50 rounded-lg">
-                Pengaturan
-            </a>
-        </nav>
+<aside class="w-56 bg-white border-r border-gray-200 flex flex-col h-full shrink-0">
+  <div class="p-6"><h1 class="text-2xl font-bold text-brand">LeakGuard</h1><p class="text-xs text-gray-500 mt-1">Monitoring Kebocoran Pipa</p></div>
+  <nav class="flex-1 px-4 space-y-2">
+    <p class="text-xs font-semibold text-gray-500 px-2 mb-2 uppercase tracking-wider">Menu Utama</p>
+    <button data-nav="dashboard" onclick="switchPage('dashboard')" class="w-full text-left px-4 py-3 rounded-lg text-gray-600 hover:bg-gray-50">Dashboard</button>
+    <button data-nav="historis" onclick="switchPage('historis')" class="w-full text-left px-4 py-3 rounded-lg text-gray-600 hover:bg-gray-50">Historis</button>
+    <button data-nav="pengaturan" onclick="switchPage('pengaturan')" class="w-full text-left px-4 py-3 rounded-lg text-gray-600 hover:bg-gray-50">Pengaturan</button>
+  </nav>
+  <div class="p-4 border-t border-gray-200">
+    <div class="flex items-center text-sm text-gray-600 bg-gray-50 px-3 py-2 rounded-lg border border-gray-200">
+      <span id="mqtt-dot" class="w-2 h-2 bg-red-500 rounded-full mr-2"></span><span id="mqtt-text">MQTT Disconnected</span>
+    </div>
+  </div>
+</aside>
 
-        <div class="p-4 border-t border-gray-200">
-            <!-- Indikator Status MQTT -->
-            <div class="flex items-center text-sm text-gray-600 bg-gray-50 px-3 py-2 rounded-lg border border-gray-200">
-                <span id="mqtt-indicator" class="w-2 h-2 bg-red-500 rounded-full mr-2"></span>
-                <span id="mqtt-text">MQTT Disconnected</span>
-            </div>
-        </div>
-    </aside>
+<main class="flex-1 overflow-y-auto">
 
-    <!-- MAIN CONTENT -->
-    <main class="flex-1 overflow-y-auto">
-        
-        <!-- ==================== PAGE 1: DASHBOARD ==================== -->
-        <div id="page-dashboard" class="p-8 max-w-7xl mx-auto">
-            <!-- Header -->
-            <div class="flex justify-between items-center mb-6">
-                <div>
-                    <h2 class="text-2xl font-bold text-gray-800">Dashboard Monitoring</h2>
-                    <p class="text-gray-500 text-sm mt-1">Sistem Deteksi Kebocoran Pipa - 2 Sensor Water Flow</p>
-                </div>
-                <div class="flex space-x-3">
-                    <button class="bg-brand text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-brand-dark transition shadow-sm">
-                        Export PDF
-                    </button>
-                    <button onclick="resetData()" class="border border-danger text-danger px-4 py-2 rounded-lg text-sm font-medium hover:bg-danger-light transition">
-                        Reset
-                    </button>
-                </div>
-            </div>
+<!-- ============ DASHBOARD ============ -->
+<section id="page-dashboard" class="p-6 md:p-8 max-w-7xl mx-auto">
+  <div class="flex flex-wrap gap-3 justify-between items-center mb-6">
+    <div><h2 class="text-2xl font-bold">Dashboard Monitoring</h2><p class="text-gray-500 text-sm mt-1">Sistem Deteksi Kebocoran Pipa - 2 Sensor Water Flow</p></div>
+    <div class="flex gap-3 no-print">
+      <button onclick="window.print()" class="bg-brand text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-brand-dark">Export PDF</button>
+      <button onclick="resetDashboard()" class="border border-danger text-danger px-4 py-2 rounded-lg text-sm font-medium hover:bg-danger-light">Reset</button>
+    </div>
+  </div>
 
-            <!-- Top Stats -->
-            <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
-                <div class="bg-white p-4 rounded-xl border border-gray-200 shadow-sm">
-                    <p class="text-xs text-gray-500 mb-1">Waktu Sekarang</p>
-                    <p id="current-time" class="font-semibold text-gray-800">-</p>
-                </div>
-                <div class="bg-white p-4 rounded-xl border border-gray-200 shadow-sm">
-                    <p class="text-xs text-gray-500 mb-1">Status Perangkat (ESP32)</p>
-                    <p id="esp-status" class="font-semibold text-gray-400">Menunggu Data...</p>
-                </div>
-                <div class="bg-white p-4 rounded-xl border border-gray-200 shadow-sm">
-                    <p class="text-xs text-gray-500 mb-1">Data Terakhir Diterima</p>
-                    <p id="last-data-time" class="font-semibold text-gray-800">-</p>
-                </div>
-                <div class="bg-white p-4 rounded-xl border border-gray-200 shadow-sm">
-                    <p class="text-xs text-gray-500 mb-1">Toleransi Selisih</p>
-                    <p class="font-semibold text-gray-800">5 %</p>
-                </div>
-            </div>
+  <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+    <div class="bg-white p-4 rounded-xl border shadow-sm"><p class="text-xs text-gray-500 mb-1">Waktu Sekarang</p><p id="current-time" class="font-semibold">-</p></div>
+    <div class="bg-white p-4 rounded-xl border shadow-sm"><p class="text-xs text-gray-500 mb-1">Status Perangkat (ESP32)</p><p id="esp-status" class="font-semibold text-gray-500">Menunggu data...</p></div>
+    <div class="bg-white p-4 rounded-xl border shadow-sm"><p class="text-xs text-gray-500 mb-1">Data Terakhir Diterima</p><p id="last-data-time" class="font-semibold">-</p></div>
+    <div class="bg-white p-4 rounded-xl border shadow-sm"><p class="text-xs text-gray-500 mb-1">Toleransi Selisih</p><p id="tol-label" class="font-semibold">5 %</p></div>
+  </div>
 
-            <!-- Alert Banner (Awalnya disembunyikan) -->
-            <div id="alert-banner" class="hidden bg-danger-light border border-danger rounded-xl p-4 flex justify-between items-center mb-6 shadow-sm">
-                <div class="flex items-center">
-                    <i class="fa-solid fa-triangle-exclamation text-danger text-xl mr-3"></i>
-                    <div>
-                        <h3 class="font-bold text-danger">KEBOCORAN TERDETEKSI</h3>
-                        <p id="alert-desc" class="text-sm text-red-700 mt-1">Selisih debit melebihi toleransi 5%.</p>
-                    </div>
-                </div>
-                <button class="bg-danger text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-red-700 transition shadow-sm" onclick="document.getElementById('alert-banner').classList.add('hidden')">
-                    Matikan Alarm
-                </button>
-            </div>
+  <div id="alert-banner" class="hidden bg-danger-light border-2 border-danger rounded-xl p-4 flex flex-wrap gap-3 justify-between items-center mb-6">
+    <div><h3 class="font-bold text-danger">KEBOCORAN TERDETEKSI</h3><p id="alert-desc" class="text-sm text-red-800 mt-1"></p></div>
+    <button onclick="muteAlarm()" class="bg-danger text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-red-700 no-print">Matikan Alarm</button>
+  </div>
 
-            <!-- Sensor Gauges -->
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
-                <!-- Sensor 1 -->
-                <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm text-center relative">
-                    <p class="text-sm font-semibold text-gray-600 text-left mb-2">Flow Sensor 1</p>
-                    <p class="text-xs text-gray-400 text-left mb-4">Pipa masuk (hulu)</p>
-                    
-                    <div class="gauge-container mx-auto w-48">
-                        <svg viewBox="0 0 100 50">
-                            <path class="gauge-background" d="M 10 50 A 40 40 0 0 1 90 50" />
-                            <!-- Gauge Sensor 1 -->
-                            <path id="gauge-sensor1" class="gauge-progress stroke-brand" d="M 10 50 A 40 40 0 0 1 90 50" stroke-dasharray="125.6" stroke-dashoffset="125.6" />
-                        </svg>
-                        <div class="gauge-text">
-                            <h3 id="val-sensor1" class="text-3xl font-bold text-gray-800">0.0</h3>
-                            <p class="text-sm text-gray-500">L/menit</p>
-                        </div>
-                    </div>
-                    <div class="flex justify-between text-xs text-gray-400 mt-2 px-4">
-                        <span>0</span>
-                        <span>30</span>
-                    </div>
-                </div>
+  <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+    <div class="bg-white p-6 rounded-xl border shadow-sm text-center">
+      <p class="text-sm font-semibold text-gray-600 text-left">Flow Sensor 1</p><p class="text-xs text-gray-500 text-left mb-4">Pipa masuk (hulu)</p>
+      <div class="gauge-wrap"><svg viewBox="0 0 100 50"><path class="g-bg" d="M 10 50 A 40 40 0 0 1 90 50"/><path id="g1" class="g-fg" d="M 10 50 A 40 40 0 0 1 90 50" stroke="#2e7d32" stroke-dasharray="125.6" stroke-dashoffset="125.6"/></svg>
+      <div class="g-text"><h3 id="v1" class="text-3xl font-bold">0.0</h3><p class="text-sm text-gray-500">L/menit</p></div></div>
+      <div class="flex justify-between text-xs text-gray-500 mt-2 px-6"><span>0</span><span>30</span></div>
+    </div>
+    <div class="bg-white p-6 rounded-xl border shadow-sm flex flex-col justify-center items-center text-center">
+      <p class="text-sm font-semibold text-gray-600 mb-1">Selisih (S1 - S2)</p>
+      <h3 id="v-diff" class="text-3xl font-bold text-brand mb-1">0.0 L/menit</h3>
+      <p id="v-pct" class="text-sm text-gray-500 mb-1">0.0 %</p>
+      <p id="v-status" class="text-sm font-bold text-brand tracking-widest mb-2">NORMAL</p>
+      <p class="text-xs text-gray-500">Bocor jika selisih melebihi toleransi</p>
+    </div>
+    <div class="bg-white p-6 rounded-xl border shadow-sm text-center">
+      <p class="text-sm font-semibold text-gray-600 text-left">Flow Sensor 2</p><p class="text-xs text-gray-500 text-left mb-4">Pipa keluar (hilir)</p>
+      <div class="gauge-wrap"><svg viewBox="0 0 100 50"><path class="g-bg" d="M 10 50 A 40 40 0 0 1 90 50"/><path id="g2" class="g-fg" d="M 10 50 A 40 40 0 0 1 90 50" stroke="#2e7d32" stroke-dasharray="125.6" stroke-dashoffset="125.6"/></svg>
+      <div class="g-text"><h3 id="v2" class="text-3xl font-bold">0.0</h3><p class="text-sm text-gray-500">L/menit</p></div></div>
+      <div class="flex justify-between text-xs text-gray-500 mt-2 px-6"><span>0</span><span>30</span></div>
+    </div>
+  </div>
 
-                <!-- Selisih -->
-                <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm flex flex-col justify-center items-center">
-                    <p class="text-sm font-semibold text-gray-600 mb-1">Selisih (S1 - S2)</p>
-                    <h3 id="val-diff" class="text-3xl font-bold text-brand mb-1">0.0 L/menit</h3>
-                    <p id="status-diff" class="text-sm font-bold text-brand tracking-widest mb-2">NORMAL</p>
-                    <p class="text-xs text-center text-gray-400">Aturan: selisih lebih dari<br>toleransi 5% = bocor</p>
-                </div>
+  <div class="bg-white p-6 rounded-xl border shadow-sm mb-6">
+    <h3 class="font-semibold mb-6">Alur Pipa</h3>
+    <div class="relative flex items-center justify-between px-10 h-12">
+      <div class="absolute left-10 right-10 h-2 bg-gray-200 rounded-full"></div>
+      <div class="relative w-10 h-10 bg-brand text-white rounded-full flex items-center justify-center font-bold text-sm">S1</div>
+      <div id="pipe-leak" class="hidden relative text-center"><div class="h-8 border-l-4 border-dotted border-danger mx-auto"></div><p class="text-xs text-danger font-semibold whitespace-nowrap">area diduga bocor</p></div>
+      <div id="s2-node" class="relative w-10 h-10 bg-brand text-white rounded-full flex items-center justify-center font-bold text-sm">S2</div>
+    </div>
+  </div>
 
-                <!-- Sensor 2 -->
-                <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm text-center relative">
-                    <p class="text-sm font-semibold text-gray-600 text-left mb-2">Flow Sensor 2</p>
-                    <p class="text-xs text-gray-400 text-left mb-4">Pipa keluar (hilir)</p>
-                    
-                    <div class="gauge-container mx-auto w-48">
-                        <svg viewBox="0 0 100 50">
-                            <path class="gauge-background" d="M 10 50 A 40 40 0 0 1 90 50" />
-                            <!-- Gauge Sensor 2 -->
-                            <path id="gauge-sensor2" class="gauge-progress stroke-brand" d="M 10 50 A 40 40 0 0 1 90 50" stroke-dasharray="125.6" stroke-dashoffset="125.6" />
-                        </svg>
-                        <div class="gauge-text">
-                            <h3 id="val-sensor2" class="text-3xl font-bold text-gray-800">0.0</h3>
-                            <p class="text-sm text-gray-500">L/menit</p>
-                        </div>
-                    </div>
-                    <div class="flex justify-between text-xs text-gray-400 mt-2 px-4">
-                        <span>0</span>
-                        <span>30</span>
-                    </div>
-                </div>
-            </div>
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <div class="bg-white p-6 rounded-xl border shadow-sm lg:col-span-2">
+      <h3 class="font-semibold mb-4">Grafik Debit Real-time (tiap 1 detik)</h3>
+      <div class="chart-box"><canvas id="rtChart"></canvas></div>
+      <p class="text-xs text-gray-600 mt-3"><span class="inline-block w-3 h-3 bg-brand rounded-full mr-1"></span>Sensor 1 &nbsp; <span class="inline-block w-3 h-3 bg-danger rounded-full mr-1"></span>Sensor 2</p>
+    </div>
+    <div class="bg-white p-6 rounded-xl border shadow-sm">
+      <h3 class="font-semibold mb-4">Log Aktivitas</h3>
+      <div id="log" class="space-y-3 overflow-y-auto max-h-[280px] pr-2 text-sm"></div>
+    </div>
+  </div>
+</section>
 
-            <!-- Alur Pipa -->
-            <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm mb-6">
-                <h3 class="font-semibold text-gray-800 mb-6">Alur Pipa</h3>
-                <div class="relative flex items-center justify-between w-full px-10">
-                    <div class="absolute left-10 right-10 h-2 bg-gray-200 rounded-full z-0"></div>
-                    <div class="relative z-10 flex flex-col items-center">
-                        <div class="w-10 h-10 bg-brand text-white rounded-full flex items-center justify-center font-bold text-sm shadow">S1</div>
-                    </div>
-                    <div class="relative z-10 flex flex-col items-center">
-                        <div id="pipe-leak-indicator" class="hidden h-8 border-l-4 border-dotted border-danger mb-1"></div>
-                        <p id="pipe-leak-text" class="hidden text-xs text-danger font-medium absolute top-10 whitespace-nowrap">area diduga bocor</p>
-                    </div>
-                    <div class="relative z-10 flex flex-col items-center">
-                        <div class="w-10 h-10 bg-danger text-white rounded-full flex items-center justify-center font-bold text-sm shadow">S2</div>
-                    </div>
-                </div>
-            </div>
+<!-- ============ HISTORIS ============ -->
+<section id="page-historis" class="hidden p-6 md:p-8 max-w-7xl mx-auto">
+  <div class="flex flex-wrap gap-3 justify-between items-center mb-6">
+    <div><h2 class="text-2xl font-bold">Data Historis</h2><p class="text-gray-500 text-sm mt-1">Riwayat debit dan kejadian kebocoran (disimpan di browser ini)</p></div>
+    <div class="flex gap-3 no-print">
+      <button onclick="window.print()" class="bg-brand text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-brand-dark">Export PDF Historis</button>
+      <button onclick="resetHistory()" class="border border-danger text-danger px-4 py-2 rounded-lg text-sm font-medium hover:bg-danger-light">Reset Historis</button>
+    </div>
+  </div>
+  <div class="bg-white p-6 rounded-xl border shadow-sm mb-6">
+    <h3 class="font-semibold mb-4">Debit S1 vs S2 (rentang terpilih)</h3>
+    <div class="h-72"><canvas id="histChart"></canvas></div>
+  </div>
+  <div class="bg-white p-6 rounded-xl border shadow-sm">
+    <div class="flex flex-wrap gap-3 justify-between mb-4"><h3 class="font-semibold">Tabel Data Historis</h3>
+      <button onclick="downloadCSV()" class="no-print bg-amber-700 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-amber-800">Download CSV</button></div>
+    <div class="flex flex-wrap gap-3 items-end mb-4 no-print">
+      <label class="text-xs text-gray-600">DARI<br><input id="f-from" type="datetime-local" class="border rounded-lg px-3 py-2 text-sm text-gray-800"></label>
+      <label class="text-xs text-gray-600">SAMPAI<br><input id="f-to" type="datetime-local" class="border rounded-lg px-3 py-2 text-sm text-gray-800"></label>
+      <label class="text-xs text-gray-600">STATUS<br><select id="f-status" class="border rounded-lg px-3 py-2 text-sm text-gray-800"><option value="all">Semua</option><option value="Normal">Normal</option><option value="Bocor">Bocor</option></select></label>
+      <button onclick="renderHistory()" class="bg-brand text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-brand-dark">Terapkan</button>
+      <button onclick="resetFilter()" class="border px-4 py-2 rounded-lg text-sm font-medium hover:bg-gray-50">Reset Filter</button>
+    </div>
+    <p id="h-info" class="text-sm text-gray-600 mb-2"></p>
+    <div class="overflow-x-auto"><table class="w-full text-sm min-w-[560px]">
+      <thead class="bg-gray-50 text-left"><tr><th class="p-2">Waktu</th><th class="p-2">Sensor 1 (L/menit)</th><th class="p-2">Sensor 2 (L/menit)</th><th class="p-2">Selisih (L/menit)</th><th class="p-2">Selisih (%)</th><th class="p-2">Status</th></tr></thead>
+      <tbody id="h-body"></tbody></table></div>
+  </div>
+</section>
 
-            <!-- Charts & Logs -->
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                <!-- Grafik Real-time -->
-                <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm lg:col-span-2">
-                    <h3 class="font-semibold text-gray-800 mb-4">Grafik Debit Real-time (S1 vs S2)</h3>
-                    <div class="chart-container">
-                        <canvas id="realtimeChart"></canvas>
-                    </div>
-                    <div class="flex items-center mt-4 text-xs text-gray-500">
-                        <span class="flex items-center mr-4"><span class="w-3 h-3 bg-brand rounded-full mr-2"></span>Hijau: Sensor 1</span>
-                        <span class="flex items-center"><span class="w-3 h-3 bg-danger rounded-full mr-2"></span>Merah: Sensor 2</span>
-                    </div>
-                </div>
+<!-- ============ PENGATURAN ============ -->
+<section id="page-pengaturan" class="hidden p-6 md:p-8 max-w-3xl mx-auto">
+  <h2 class="text-2xl font-bold mb-6">Pengaturan</h2>
+  <div class="bg-white p-6 rounded-xl border shadow-sm space-y-5">
+    <label class="block text-sm font-medium">Toleransi selisih (%)<input id="set-tol" type="number" min="1" max="50" step="0.5" class="mt-1 block w-full border rounded-lg px-3 py-2"></label>
+    <label class="block text-sm font-medium">Debit minimum dianggap mengalir (L/menit)<input id="set-min" type="number" min="0" max="10" step="0.1" class="mt-1 block w-full border rounded-lg px-3 py-2"><span class="text-xs text-gray-500 font-normal">Di bawah nilai ini, deteksi bocor diabaikan (hindari alarm palsu).</span></label>
+    <label class="block text-sm font-medium">Jumlah pembacaan berturut-turut sebelum alarm<input id="set-n" type="number" min="1" max="30" class="mt-1 block w-full border rounded-lg px-3 py-2"><span class="text-xs text-gray-500 font-normal">Pembacaan terjadi tiap 1 detik.</span></label>
+    <label class="flex items-center gap-2 text-sm font-medium"><input id="set-sound" type="checkbox" class="w-4 h-4"> Bunyi alarm di browser</label>
+    <div class="flex flex-wrap gap-3 pt-2">
+      <button onclick="saveSettings()" class="bg-brand text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-brand-dark">Simpan</button>
+      <button onclick="askNotif()" class="border px-4 py-2 rounded-lg text-sm font-medium hover:bg-gray-50">Aktifkan Notifikasi HP/Browser</button>
+      <button onclick="testAlarm()" class="border px-4 py-2 rounded-lg text-sm font-medium hover:bg-gray-50">Tes Alarm</button>
+    </div>
+    <p id="set-msg" class="text-sm text-brand" role="status"></p>
+  </div>
+</section>
+</main>
 
-                <!-- Log Aktivitas -->
-                <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
-                    <h3 class="font-semibold text-gray-800 mb-4">Log Aktivitas</h3>
-                    <div id="log-container" class="space-y-4 log-container overflow-y-auto max-h-[250px] pr-2">
-                        <!-- Log akan muncul di sini -->
-                        <div class="text-sm">
-                            <span class="text-xs text-gray-400 block mb-1">--:--:--</span>
-                            <p class="text-gray-700">- Menunggu koneksi broker...</p>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
+<script>
+/* ========== KONFIGURASI ========== */
+const MQTT_URL = "wss://pc60fc06.ala.dedicated.aws.emqxcloud.com:8084/mqtt";
+const MQTT_USER = "LeakGuard-Monitoring_Kebocoran_Pipa";   // ganti
+const MQTT_PASS = "DestroGacor123";   // ganti (password lama sebaiknya sudah diganti)
+const TOPIC_S1 = "leakguard/sensor1";   // payload: angka, mis. 12.4
+const TOPIC_S2 = "leakguard/sensor2";
+const TOPIC_JSON = "leakguard/data";    // opsional: {"s1":12.4,"s2":11.9}
+const MAX_FLOW = 30, STALE_MS = 5000, MAX_RECORDS = 20000;
 
-        <!-- ==================== PAGE 2: HISTORIS ==================== -->
-        <div id="page-historis" class="p-8 max-w-7xl mx-auto hidden">
-            <!-- (Konten Historis tetap sama, tidak diubah) -->
-            <div class="flex justify-between items-center mb-6">
-                <div>
-                    <h2 class="text-2xl font-bold text-gray-800">Data Historis</h2>
-                    <p class="text-gray-500 text-sm mt-1">Riwayat debit dan kejadian kebocoran</p>
-                </div>
-            </div>
-            <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm mb-6">
-                <h3 class="font-semibold text-gray-800 mb-4">Debit S1 vs S2 (rentang waktu dipilih)</h3>
-                <div class="h-72 w-full">
-                    <canvas id="historyChart"></canvas>
-                </div>
-            </div>
-        </div>
+/* ========== PENGATURAN ========== */
+let cfg = Object.assign({tol:5, min:1, n:3, sound:true}, JSON.parse(localStorage.getItem('lg_cfg')||'{}'));
+function loadSettingsForm(){ set_tol.value=cfg.tol; set_min.value=cfg.min; set_n.value=cfg.n; set_sound.checked=cfg.sound; tol_label.textContent=cfg.tol+' %'; }
+const $ = id => document.getElementById(id);
+const set_tol=$('set-tol'),set_min=$('set-min'),set_n=$('set-n'),set_sound=$('set-sound'),tol_label=$('tol-label');
+function saveSettings(){
+  cfg={tol:parseFloat(set_tol.value)||5, min:parseFloat(set_min.value)||0, n:Math.max(1,parseInt(set_n.value)||3), sound:set_sound.checked};
+  localStorage.setItem('lg_cfg',JSON.stringify(cfg)); loadSettingsForm();
+  $('set-msg').textContent='Pengaturan disimpan.'; addLog('Pengaturan disimpan (toleransi '+cfg.tol+'%)');
+}
+async function askNotif(){
+  if(!('Notification' in window)){ $('set-msg').textContent='Browser ini tidak mendukung notifikasi.'; return; }
+  const p = await Notification.requestPermission();
+  $('set-msg').textContent = p==='granted' ? 'Notifikasi aktif.' : 'Izin notifikasi ditolak/ditutup.';
+}
+function testAlarm(){ initAudio(); beep(); notify('Tes alarm LeakGuard','Notifikasi dan bunyi berfungsi.'); $('set-msg').textContent='Tes alarm dijalankan.'; }
 
-    </main>
+/* ========== NAVIGASI ========== */
+function switchPage(p){
+  ['dashboard','historis','pengaturan'].forEach(x=>{
+    $('page-'+x).classList.toggle('hidden',x!==p);
+    document.querySelector(`[data-nav="${x}"]`).className='w-full text-left px-4 py-3 rounded-lg '+(x===p?'nav-on':'text-gray-600 hover:bg-gray-50');
+  });
+  if(p==='historis') renderHistory();
+}
 
-    <!-- SCRIPT UNTUK LOGIKA WEB DAN MQTT -->
-    <script>
-        // --- NAVIGASI SPA ---
-        function switchPage(page) {
-            const dash = document.getElementById('page-dashboard');
-            const hist = document.getElementById('page-historis');
-            const navDash = document.getElementById('nav-dashboard');
-            const navHist = document.getElementById('nav-historis');
+/* ========== LOG ========== */
+const hhmmss = d => d.toLocaleTimeString('id-ID',{hour12:false}).replace(/:/g,'.');
+function addLog(msg, err=false){
+  $('log').insertAdjacentHTML('afterbegin',`<div><span class="text-xs text-gray-500 block">${hhmmss(new Date())}</span><p class="${err?'text-danger font-semibold':'text-gray-700'}">- ${msg}</p></div>`);
+}
 
-            if (page === 'dashboard') {
-                dash.classList.remove('hidden');
-                hist.classList.add('hidden');
-                navDash.className = "flex items-center px-4 py-3 bg-brand-light text-brand font-medium rounded-lg";
-                navHist.className = "flex items-center px-4 py-3 text-gray-600 hover:bg-gray-50 rounded-lg";
-            } else {
-                dash.classList.add('hidden');
-                hist.classList.remove('hidden');
-                navDash.className = "flex items-center px-4 py-3 text-gray-600 hover:bg-gray-50 rounded-lg";
-                navHist.className = "flex items-center px-4 py-3 bg-brand-light text-brand font-medium rounded-lg";
-            }
-        }
+/* ========== AUDIO & NOTIFIKASI ========== */
+let actx=null;
+function initAudio(){ try{ actx = actx || new (window.AudioContext||window.webkitAudioContext)(); if(actx.state==='suspended') actx.resume(); }catch(e){} }
+document.addEventListener('click', initAudio, {once:true});
+function beep(){
+  if(!actx) return;
+  const o=actx.createOscillator(), g=actx.createGain();
+  o.type='square'; o.frequency.value=880; g.gain.value=0.15;
+  o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime+0.4);
+}
+function notify(t,b){
+  if('Notification' in window && Notification.permission==='granted'){ try{ new Notification(t,{body:b}); }catch(e){} }
+  if(navigator.vibrate) navigator.vibrate([300,150,300]);
+}
 
-        // --- INISIALISASI CHART.JS ---
-        Chart.defaults.font.family = "'Inter', sans-serif";
-        Chart.defaults.color = '#6b7280';
+/* ========== CHART ========== */
+Chart.defaults.font.family="'Inter',sans-serif";
+const mkChart=(id,maxPts)=>new Chart($(id),{type:'line',
+  data:{labels:[],datasets:[{label:'Sensor 1',data:[],borderColor:'#2e7d32',borderWidth:2,tension:.1,pointRadius:0},{label:'Sensor 2',data:[],borderColor:'#d32f2f',borderWidth:2,tension:.1,pointRadius:0}]},
+  options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,max:MAX_FLOW,title:{display:true,text:'Debit (L/menit)'}},x:{grid:{display:false},ticks:{maxTicksLimit:8}}}}});
+const rtChart=mkChart('rtChart'), histChart=mkChart('histChart');
 
-        const ctxRealtime = document.getElementById('realtimeChart').getContext('2d');
-        const realtimeChart = new Chart(ctxRealtime, {
-            type: 'line',
-            data: {
-                labels: [],
-                datasets: [
-                    {
-                        label: 'Sensor 1',
-                        data: [],
-                        borderColor: '#2e7d32',
-                        backgroundColor: '#2e7d32',
-                        borderWidth: 2,
-                        tension: 0.1,
-                        pointRadius: 0
-                    },
-                    {
-                        label: 'Sensor 2',
-                        data: [],
-                        borderColor: '#d32f2f',
-                        backgroundColor: '#d32f2f',
-                        borderWidth: 2,
-                        tension: 0.1,
-                        pointRadius: 0
-                    }
-                ]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: { legend: { display: false } },
-                scales: {
-                    y: { beginAtZero: true, max: 30, title: { display: true, text: 'Debit (L/menit)' } },
-                    x: { grid: { display: false } }
-                }
-            }
-        });
+/* ========== STATE ========== */
+let s1=0,s2=0,lastMsg=0,deviceOn=false;
+let leakCount=0,leaking=false,acked=false,alarmTimer=null;
+let records = JSON.parse(localStorage.getItem('lg_rec')||'[]'); // [t,s1,s2,status]
+function saveRecords(){ try{ if(records.length>MAX_RECORDS) records=records.slice(-MAX_RECORDS); localStorage.setItem('lg_rec',JSON.stringify(records)); }catch(e){} }
+setInterval(saveRecords,10000); window.addEventListener('beforeunload',saveRecords);
 
-        const ctxHistory = document.getElementById('historyChart').getContext('2d');
-        const historyChart = new Chart(ctxHistory, {
-            type: 'line',
-            data: {
-                labels: [],
-                datasets: [
-                    { label: 'Sensor 1', data: [], borderColor: '#2e7d32', borderWidth: 2, tension: 0.1, pointRadius: 0 },
-                    { label: 'Sensor 2', data: [], borderColor: '#d32f2f', borderWidth: 2, tension: 0.1, pointRadius: 0 }
-                ]
-            },
-            options: {
-                responsive: true, maintainAspectRatio: false,
-                plugins: { legend: { display: false } },
-                scales: { y: { beginAtZero: true, max: 30, title: { display: true, text: 'Debit (L/menit)' } } }
-            }
-        });
+/* ========== MQTT ========== */
+const client = mqtt.connect(MQTT_URL,{clientId:'web_leakguard_'+Math.random().toString(16).slice(2,10),username:MQTT_USER,password:MQTT_PASS,clean:true,connectTimeout:4000,reconnectPeriod:2000});
+const setMqtt=(c,t)=>{ $('mqtt-dot').className='w-2 h-2 rounded-full mr-2 '+c; $('mqtt-text').textContent=t; };
+addLog('Menghubungkan ke broker MQTT...');
+client.on('connect',()=>{ setMqtt('bg-green-500','MQTT Connected'); addLog('Terhubung ke broker MQTT'); client.subscribe([TOPIC_S1,TOPIC_S2,TOPIC_JSON]); });
+client.on('error',e=>{ setMqtt('bg-red-500','MQTT Error'); addLog('MQTT gagal: '+e.message,true); });
+client.on('offline',()=>setMqtt('bg-yellow-500','MQTT Offline'));
+client.on('message',(topic,msg)=>{
+  const txt=msg.toString();
+  if(topic===TOPIC_JSON){ try{ const j=JSON.parse(txt); if(!isNaN(j.s1)) s1=+j.s1; if(!isNaN(j.s2)) s2=+j.s2; }catch(e){return;} }
+  else { const v=parseFloat(txt); if(isNaN(v)) return; if(topic===TOPIC_S1) s1=v; else if(topic===TOPIC_S2) s2=v; else return; }
+  lastMsg=Date.now();
+});
 
-        // --- LOGIKA MQTT & UPDATE DASHBOARD ---
-        
-        // KONFIGURASI BROKER (Sesuaikan dengan EMQX Anda)
-        const MQTT_BROKER_URL = "wss://pc60fc06.ala.dedicated.aws.emqxcloud.com:8084/mqtt"; 
-        
-        // ⚠️ PENTING: ISI USERNAME DAN PASSWORD EMQX ANDA DI SINI ⚠️
-        const MQTT_OPTIONS = {
-            clientId: 'web_leakguard_' + Math.random().toString(16).substr(2, 8),
-            username: 'LeakGuard-Monitoring_Kebocoran_Pipa', // <--- GANTI INI
-            password: 'DestroGacor123', // <--- GANTI INI
-            clean: true,
-            connectTimeout: 4000,
-            reconnectPeriod: 1000,
-        };
+/* ========== SAMPLING TIAP 1 DETIK ========== */
+setInterval(()=>{ $('current-time').textContent=new Date().toLocaleString('id-ID'); tick(); },1000);
 
-        // Topik yang di-subscribe (Pastikan ESP32 mengirim ke topik ini)
-        const TOPIC_S1 = "leakguard/sensor1";
-        const TOPIC_S2 = "leakguard/sensor2";
+function setDevice(on){
+  const e=$('esp-status');
+  if(on!==deviceOn){ addLog(on?'Data sensor diterima (perangkat online)':'Tidak ada data sensor (perangkat offline)',!on); deviceOn=on; }
+  e.textContent = on?'Online':(lastMsg?'Offline':'Menunggu data...'); e.className='font-semibold '+(on?'text-brand':'text-gray-500');
+}
+function tick(){
+  const fresh = lastMsg && (Date.now()-lastMsg)<STALE_MS;
+  setDevice(!!fresh);
+  if(!fresh) return;
+  $('last-data-time').textContent=hhmmss(new Date(lastMsg));
+  const diff=Math.abs(s1-s2), flowing=s1>=cfg.min, pct=flowing?diff/s1*100:0;
+  leakCount = (flowing && pct>cfg.tol) ? leakCount+1 : 0;
+  const nowLeak = leakCount>=cfg.n;
+  if(nowLeak && !leaking){ leaking=true; acked=false; addLog(`Kebocoran terdeteksi (selisih ${pct.toFixed(0)}%)`,true); notify('KEBOCORAN TERDETEKSI',`Selisih ${diff.toFixed(1)} L/menit (${pct.toFixed(0)}%)`); startAlarm(); }
+  if(!nowLeak && leaking){ leaking=false; acked=false; addLog('Debit kembali normal'); stopAlarm(); }
+  render(diff,pct);
+  const lbl=hhmmss(new Date());
+  [rtChart].forEach(c=>{ c.data.labels.push(lbl); c.data.datasets[0].data.push(s1); c.data.datasets[1].data.push(s2); if(c.data.labels.length>60){c.data.labels.shift();c.data.datasets.forEach(d=>d.data.shift());} c.update('none'); });
+  records.push([Date.now(),s1,s2,leaking?'Bocor':'Normal']);
+}
+function render(diff,pct){
+  $('v1').textContent=s1.toFixed(1); $('v2').textContent=s2.toFixed(1);
+  $('g1').setAttribute('stroke-dashoffset',125.6*(1-Math.min(s1/MAX_FLOW,1)));
+  $('g2').setAttribute('stroke-dashoffset',125.6*(1-Math.min(s2/MAX_FLOW,1)));
+  const col=leaking?'#d32f2f':'#2e7d32';
+  $('g2').setAttribute('stroke',col); $('s2-node').style.background=col;
+  $('v-diff').textContent=diff.toFixed(1)+' L/menit'; $('v-diff').style.color=col;
+  $('v-pct').textContent=pct.toFixed(1)+' %';
+  $('v-status').textContent=leaking?'BOCOR':'NORMAL'; $('v-status').style.color=col;
+  $('pipe-leak').classList.toggle('hidden',!leaking);
+  $('alert-banner').classList.toggle('hidden',!(leaking&&!acked));
+  $('alert-desc').textContent=`Selisih debit ${diff.toFixed(1)} L/menit (${pct.toFixed(0)}%) melebihi toleransi ${cfg.tol}%.`;
+}
+function startAlarm(){ stopAlarm(); if(!cfg.sound) return; beep(); alarmTimer=setInterval(beep,1000); }
+function stopAlarm(){ clearInterval(alarmTimer); alarmTimer=null; }
+function muteAlarm(){ acked=true; stopAlarm(); $('alert-banner').classList.add('hidden'); addLog('Alarm dimatikan manual oleh pengguna'); }
 
-        let currentS1 = 0.0;
-        let currentS2 = 0.0;
-        let lastLogStatus = "normal"; // Untuk mencegah spam log
+function resetDashboard(){
+  if(!confirm('Reset grafik dan log dashboard? (Data historis tidak dihapus)')) return;
+  rtChart.data.labels=[]; rtChart.data.datasets.forEach(d=>d.data=[]); rtChart.update();
+  $('log').innerHTML=''; muteAlarm(); leakCount=0; addLog('Dashboard direset oleh pengguna');
+}
 
-        // Variabel DOM
-        const mqttIndicator = document.getElementById('mqtt-indicator');
-        const mqttText = document.getElementById('mqtt-text');
-        const logContainer = document.getElementById('log-container');
+/* ========== HISTORIS ========== */
+const toLocalInput=d=>new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);
+function resetFilter(){ const n=new Date(); $('f-from').value=toLocalInput(new Date(n-86400000)); $('f-to').value=toLocalInput(n); $('f-status').value='all'; renderHistory(); }
+function filtered(){
+  const a=new Date($('f-from').value).getTime()||0, b=new Date($('f-to').value).getTime()||Date.now(), st=$('f-status').value;
+  return records.filter(r=>r[0]>=a && r[0]<=b+59999 && (st==='all'||r[3]===st));
+}
+function renderHistory(){
+  const rows=filtered();
+  const step=Math.max(1,Math.ceil(rows.length/300)), pts=rows.filter((_,i)=>i%step===0);
+  histChart.data.labels=pts.map(r=>new Date(r[0]).toLocaleString('id-ID',{hour12:false}));
+  histChart.data.datasets[0].data=pts.map(r=>r[1]); histChart.data.datasets[1].data=pts.map(r=>r[2]); histChart.update('none');
+  const show=rows.slice(-200).reverse();
+  $('h-body').innerHTML = show.length ? show.map(r=>{const d=Math.abs(r[1]-r[2]),p=r[1]>0?d/r[1]*100:0,b=r[3]==='Bocor';
+    return `<tr class="border-t"><td class="p-2">${new Date(r[0]).toLocaleString('id-ID',{hour12:false})}</td><td class="p-2">${r[1].toFixed(2)}</td><td class="p-2">${r[2].toFixed(2)}</td><td class="p-2">${d.toFixed(2)}</td><td class="p-2">${p.toFixed(1)}</td><td class="p-2 font-bold ${b?'text-danger':'text-brand'}">${r[3]}</td></tr>`}).join('')
+    : '<tr><td colspan="6" class="p-6 text-center text-gray-500">Belum ada data historis</td></tr>';
+  $('h-info').textContent=`${rows.length} data pada rentang terpilih (tabel menampilkan 200 terbaru).`;
+}
+function downloadCSV(){
+  const rows=filtered(); if(!rows.length){ alert('Tidak ada data untuk diunduh.'); return; }
+  const csv='Waktu,Sensor1_Lmenit,Sensor2_Lmenit,Selisih_Lmenit,Selisih_persen,Status\n'+rows.map(r=>{const d=Math.abs(r[1]-r[2]);return [new Date(r[0]).toISOString(),r[1],r[2],d.toFixed(3),(r[1]>0?d/r[1]*100:0).toFixed(2),r[3]].join(',')}).join('\n');
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'})); a.download='leakguard_historis.csv'; a.click(); URL.revokeObjectURL(a.href);
+}
+function resetHistory(){
+  if(!confirm('Hapus SEMUA data historis? Tindakan ini tidak bisa dibatalkan.')) return;
+  records=[]; localStorage.removeItem('lg_rec'); renderHistory(); addLog('Data historis dihapus');
+}
 
-        // Fungsi Log
-        function addLog(message, isError = false) {
-            const now = new Date();
-            const timeStr = now.toLocaleTimeString('id-ID', { hour12: false }).replace(/:/g, '.');
-            const colorClass = isError ? 'text-danger font-bold' : 'text-gray-700';
-            
-            const logHTML = `
-                <div class="text-sm">
-                    <span class="text-xs text-gray-400 block mb-1">${timeStr}</span>
-                    <p class="${colorClass}">- ${message}</p>
-                </div>
-            `;
-            logContainer.insertAdjacentHTML('afterbegin', logHTML);
-        }
-
-        // Update Jam
-        setInterval(() => {
-            const now = new Date();
-            document.getElementById('current-time').innerText = now.toLocaleString('id-ID');
-        }, 1000);
-
-        // 1. Inisialisasi Koneksi MQTT
-        addLog("Menghubungkan ke MQTT Broker...");
-        const client = mqtt.connect(MQTT_BROKER_URL, MQTT_OPTIONS);
-
-        client.on('connect', () => {
-            mqttIndicator.className = "w-2 h-2 bg-green-500 rounded-full mr-2";
-            mqttText.innerText = "MQTT Connected";
-            addLog("Terhubung ke broker MQTT EMQX");
-            
-            client.subscribe([TOPIC_S1, TOPIC_S2], (err) => {
-                if (!err) {
-                    addLog("Berhasil berlangganan topik sensor");
-                }
-            });
-        });
-
-        client.on('error', (err) => {
-            mqttIndicator.className = "w-2 h-2 bg-red-500 rounded-full mr-2";
-            mqttText.innerText = "MQTT Error";
-            addLog("Koneksi MQTT Gagal: " + err.message, true);
-        });
-
-        client.on('offline', () => {
-            mqttIndicator.className = "w-2 h-2 bg-yellow-500 rounded-full mr-2";
-            mqttText.innerText = "MQTT Offline";
-            addLog("Koneksi terputus, mencoba menyambung ulang...", true);
-        });
-
-        // 2. Menerima Pesan
-        client.on('message', (topic, message) => {
-            const val = parseFloat(message.toString());
-            if (isNaN(val)) return;
-
-            // Update nilai terakhir
-            if (topic === TOPIC_S1) currentS1 = val;
-            if (topic === TOPIC_S2) currentS2 = val;
-
-            // Update status perangkat
-            const now = new Date();
-            const timeStr = now.toLocaleTimeString('id-ID', { hour12: false }).replace(/:/g, '.');
-            document.getElementById('last-data-time').innerText = timeStr;
-            
-            const espStatus = document.getElementById('esp-status');
-            espStatus.innerText = "Online";
-            espStatus.className = "font-semibold text-brand";
-
-            // Update UI
-            updateDashboard(currentS1, currentS2);
-        });
-
-        // 3. Fungsi Mengubah Tampilan HTML
-        function updateDashboard(s1, s2) {
-            // A. Update Angka
-            document.getElementById('val-sensor1').innerText = s1.toFixed(1);
-            document.getElementById('val-sensor2').innerText = s2.toFixed(1);
-
-            // B. Update Gauge (SVG)
-            // Rumus: offset = 125.6 - (nilai / max) * 125.6. Max = 30.
-            const maxVal = 30;
-            const s1_percent = Math.min(s1 / maxVal, 1);
-            const s2_percent = Math.min(s2 / maxVal, 1);
-            document.getElementById('gauge-sensor1').setAttribute('stroke-dashoffset', 125.6 - (s1_percent * 125.6));
-            document.getElementById('gauge-sensor2').setAttribute('stroke-dashoffset', 125.6 - (s2_percent * 125.6));
-
-            // C. Kalkulasi Selisih
-            const diff = Math.abs(s1 - s2);
-            const diffPercent = s1 > 0 ? (diff / s1) * 100 : 0;
-            const isLeaking = diffPercent > 5.0;
-
-            const diffEl = document.getElementById('val-diff');
-            const statusEl = document.getElementById('status-diff');
-            
-            diffEl.innerText = diff.toFixed(1) + " L/menit";
-            
-            if (isLeaking) {
-                diffEl.className = "text-3xl font-bold text-danger mb-1";
-                statusEl.innerText = "BOCOR";
-                statusEl.className = "text-sm font-bold text-danger tracking-widest mb-2";
-                
-                // Tampilkan Banner & Alur Pipa
-                document.getElementById('alert-banner').classList.remove('hidden');
-                document.getElementById('alert-desc').innerHTML = `Selisih debit <strong>${diff.toFixed(1)} L/menit (${diffPercent.toFixed(0)}%)</strong> melebihi toleransi 5%.`;
-                document.getElementById('pipe-leak-indicator').classList.remove('hidden');
-                document.getElementById('pipe-leak-text').classList.remove('hidden');
-                document.getElementById('gauge-sensor2').className = "gauge-progress stroke-danger";
-
-                // Log hanya jika status berubah dari normal ke bocor
-                if (lastLogStatus !== "bocor") {
-                    addLog(`Kebocoran terdeteksi (selisih ${diffPercent.toFixed(0)}%)`, true);
-                    lastLogStatus = "bocor";
-                }
-            } else {
-                diffEl.className = "text-3xl font-bold text-brand mb-1";
-                statusEl.innerText = "NORMAL";
-                statusEl.className = "text-sm font-bold text-brand tracking-widest mb-2";
-
-                // Sembunyikan Banner & Alur Pipa
-                document.getElementById('alert-banner').classList.add('hidden');
-                document.getElementById('pipe-leak-indicator').classList.add('hidden');
-                document.getElementById('pipe-leak-text').classList.add('hidden');
-                document.getElementById('gauge-sensor2').className = "gauge-progress stroke-brand";
-
-                if (lastLogStatus !== "normal") {
-                    addLog(`Debit kembali normal`);
-                    lastLogStatus = "normal";
-                }
-            }
-
-            // D. Update Grafik Real-time
-            const timeNow = new Date().toLocaleTimeString('id-ID', { hour12: false }).replace(/:/g, '.');
-            
-            realtimeChart.data.labels.push(timeNow);
-            realtimeChart.data.datasets[0].data.push(s1);
-            realtimeChart.data.datasets[1].data.push(s2);
-
-            // Pertahankan maksimal 15 titik data agar grafik tidak menumpuk
-            if (realtimeChart.data.labels.length > 15) {
-                realtimeChart.data.labels.shift();
-                realtimeChart.data.datasets[0].data.shift();
-                realtimeChart.data.datasets[1].data.shift();
-            }
-            realtimeChart.update('none'); // 'none' agar animasi tidak lag
-
-            // E. Simpan ke Grafik Historis (sebagai contoh)
-            historyChart.data.labels.push(timeNow);
-            historyChart.data.datasets[0].data.push(s1);
-            historyChart.data.datasets[1].data.push(s2);
-            if(historyChart.data.labels.length > 30) {
-                historyChart.data.labels.shift();
-                historyChart.data.datasets[0].data.shift();
-                historyChart.data.datasets[1].data.shift();
-            }
-            historyChart.update('none');
-        }
-
-        function resetData() {
-            realtimeChart.data.labels = [];
-            realtimeChart.data.datasets[0].data = [];
-            realtimeChart.data.datasets[1].data = [];
-            realtimeChart.update();
-            document.getElementById('alert-banner').classList.add('hidden');
-            currentS1 = 0; currentS2 = 0;
-            updateDashboard(0, 0);
-            addLog("Data grafik direset manual oleh pengguna");
-        }
-    </script>
+/* ========== INIT ========== */
+loadSettingsForm(); resetFilter(); switchPage('dashboard'); addLog('Menunggu data dari ESP32...');
+</script>
 </body>
 </html>
