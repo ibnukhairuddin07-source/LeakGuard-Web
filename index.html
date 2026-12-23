@@ -67,20 +67,20 @@ body{background:#f3f8f4}
     <div class="bg-white p-6 rounded-xl border shadow-sm text-center">
       <p class="text-sm font-semibold text-gray-600 text-left">Flow Sensor 1</p><p class="text-xs text-gray-500 text-left mb-4">Pipa masuk (hulu)</p>
       <div class="gauge-wrap"><svg viewBox="0 0 100 50"><path class="g-bg" d="M 10 50 A 40 40 0 0 1 90 50"/><path id="g1" class="g-fg" d="M 10 50 A 40 40 0 0 1 90 50" stroke="#2e7d32" stroke-dasharray="125.6" stroke-dashoffset="125.6"/></svg>
-      <div class="g-text"><h3 id="v1" class="text-3xl font-bold">0.0</h3><p class="text-sm text-gray-500">L/menit</p></div></div>
+      <div class="g-text"><h3 id="v1" class="text-3xl font-bold">0.00</h3><p class="text-sm text-gray-500">L/menit</p></div></div>
       <div class="flex justify-between text-xs text-gray-500 mt-2 px-6"><span>0</span><span>30</span></div>
     </div>
     <div class="bg-white p-6 rounded-xl border shadow-sm flex flex-col justify-center items-center text-center">
       <p class="text-sm font-semibold text-gray-600 mb-1">Selisih (S1 - S2)</p>
-      <h3 id="v-diff" class="text-3xl font-bold text-brand mb-1">0.0 L/menit</h3>
+      <h3 id="v-diff" class="text-3xl font-bold text-brand mb-1">0.00 L/menit</h3>
       <p id="v-pct" class="text-sm text-gray-500 mb-1">0.0 %</p>
       <p id="v-status" class="text-sm font-bold text-brand tracking-widest mb-2">NORMAL</p>
-      <p class="text-xs text-gray-500">Bocor jika selisih melebihi toleransi</p>
+      <p class="text-xs text-gray-500">Bocor jika S1 &gt; S2 melebihi toleransi</p>
     </div>
     <div class="bg-white p-6 rounded-xl border shadow-sm text-center">
       <p class="text-sm font-semibold text-gray-600 text-left">Flow Sensor 2</p><p class="text-xs text-gray-500 text-left mb-4">Pipa keluar (hilir)</p>
       <div class="gauge-wrap"><svg viewBox="0 0 100 50"><path class="g-bg" d="M 10 50 A 40 40 0 0 1 90 50"/><path id="g2" class="g-fg" d="M 10 50 A 40 40 0 0 1 90 50" stroke="#2e7d32" stroke-dasharray="125.6" stroke-dashoffset="125.6"/></svg>
-      <div class="g-text"><h3 id="v2" class="text-3xl font-bold">0.0</h3><p class="text-sm text-gray-500">L/menit</p></div></div>
+      <div class="g-text"><h3 id="v2" class="text-3xl font-bold">0.00</h3><p class="text-sm text-gray-500">L/menit</p></div></div>
       <div class="flex justify-between text-xs text-gray-500 mt-2 px-6"><span>0</span><span>30</span></div>
     </div>
   </div>
@@ -133,7 +133,7 @@ body{background:#f3f8f4}
     </div>
     <p id="h-info" class="text-sm text-gray-600 mb-2"></p>
     <div class="overflow-x-auto"><table class="w-full text-sm min-w-[560px]">
-      <thead class="bg-gray-50 text-left"><tr><th class="p-2">Waktu</th><th class="p-2">Sensor 1 (L/menit)</th><th class="p-2">Sensor 2 (L/menit)</th><th class="p-2">Selisih (L/menit)</th><th class="p-2">Selisih (%)</th><th class="p-2">Status</th></tr></thead>
+      <thead class="bg-gray-50 text-left"><tr><th class="p-2">Waktu</th><th class="p-2">Sensor 1 (L/menit)</th><th class="p-2">Sensor 2 (L/menit)</th><th class="p-2">Selisih (L/menit)</th><th class="p-2">Turun (%)</th><th class="p-2">Status</th></tr></thead>
       <tbody id="h-body"></tbody></table></div>
   </div>
 </section>
@@ -157,20 +157,19 @@ body{background:#f3f8f4}
 </main>
 
 <script>
-/* ========== KONFIGURASI ========== */
+/* ========== KONFIGURASI (selaras dengan ESP32) ========== */
 const MQTT_URL = "wss://d22d4d67.ala.dedicated.aws.emqxcloud.com:8084/mqtt";
 const MQTT_USER = "LeakGuard";
 const MQTT_PASS = "DestroMonitoringKebcocoranPipa";
-const TOPIC_S1 = "leakguard/sensor1";   // payload: angka, mis. 12.4
-const TOPIC_S2 = "leakguard/sensor2";
-const TOPIC_JSON = "leakguard/data";    // opsional: {"s1":12.4,"s2":11.9}
-const MAX_FLOW = 30, STALE_MS = 5000, MAX_RECORDS = 20000;
+const TOPIC_DATA   = "leakguard/data";    // {"s1":12.40,"s2":11.90}
+const TOPIC_STATUS = "leakguard/status";  // online / offline (Last Will)
+const MAX_FLOW = 30, STALE_MS = 16000, MAX_RECORDS = 20000;
 
 /* ========== PENGATURAN ========== */
 let cfg = Object.assign({tol:5, min:1, n:1, sound:true}, JSON.parse(localStorage.getItem('lg_cfg_v2')||'{}'));
-function loadSettingsForm(){ set_tol.value=cfg.tol; set_min.value=cfg.min; set_n.value=cfg.n; set_sound.checked=cfg.sound; tol_label.textContent=cfg.tol+' %'; }
 const $ = id => document.getElementById(id);
 const set_tol=$('set-tol'),set_min=$('set-min'),set_n=$('set-n'),set_sound=$('set-sound'),tol_label=$('tol-label');
+function loadSettingsForm(){ set_tol.value=cfg.tol; set_min.value=cfg.min; set_n.value=cfg.n; set_sound.checked=cfg.sound; tol_label.textContent=cfg.tol+' %'; }
 function saveSettings(){
   cfg={tol:parseFloat(set_tol.value)||5, min:parseFloat(set_min.value)||0, n:Math.max(1,parseInt(set_n.value)||1), sound:set_sound.checked};
   localStorage.setItem('lg_cfg_v2',JSON.stringify(cfg)); loadSettingsForm();
@@ -215,13 +214,13 @@ function notify(t,b){
 
 /* ========== CHART ========== */
 Chart.defaults.font.family="'Inter',sans-serif";
-const mkChart=(id,maxPts)=>new Chart($(id),{type:'line',
+const mkChart=(id)=>new Chart($(id),{type:'line',
   data:{labels:[],datasets:[{label:'Sensor 1',data:[],borderColor:'#2e7d32',borderWidth:2,tension:.1,pointRadius:0},{label:'Sensor 2',data:[],borderColor:'#d32f2f',borderWidth:2,tension:.1,pointRadius:0}]},
   options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,max:MAX_FLOW,title:{display:true,text:'Debit (L/menit)'}},x:{grid:{display:false},ticks:{maxTicksLimit:8}}}}});
 const rtChart=mkChart('rtChart'), histChart=mkChart('histChart');
 
 /* ========== STATE ========== */
-let s1=0,s2=0,lastMsg=0,deviceOn=false;
+let s1=0,s2=0,lastMsg=0,espOnline=false,deviceOn=false;
 let leakCount=0,leaking=false,acked=false,alarmTimer=null;
 let records = JSON.parse(localStorage.getItem('lg_rec')||'[]'); // [t,s1,s2,status]
 function saveRecords(){ try{ if(records.length>MAX_RECORDS) records=records.slice(-MAX_RECORDS); localStorage.setItem('lg_rec',JSON.stringify(records)); }catch(e){} }
@@ -231,61 +230,102 @@ setInterval(saveRecords,10000); window.addEventListener('beforeunload',saveRecor
 const client = mqtt.connect(MQTT_URL,{clientId:'web_leakguard_'+Math.random().toString(16).slice(2,10),username:MQTT_USER,password:MQTT_PASS,clean:true,connectTimeout:4000,reconnectPeriod:2000});
 const setMqtt=(c,t)=>{ $('mqtt-dot').className='w-2 h-2 rounded-full mr-2 '+c; $('mqtt-text').textContent=t; };
 addLog('Menghubungkan ke broker MQTT...');
-client.on('connect',()=>{ setMqtt('bg-green-500','MQTT Connected'); addLog('Terhubung ke broker MQTT'); client.subscribe([TOPIC_S1,TOPIC_S2,TOPIC_JSON]); });
+client.on('connect',()=>{ setMqtt('bg-green-500','MQTT Connected'); addLog('Terhubung ke broker MQTT'); client.subscribe([TOPIC_DATA,TOPIC_STATUS]); });
 client.on('error',e=>{ setMqtt('bg-red-500','MQTT Error'); addLog('MQTT gagal: '+e.message,true); });
 client.on('offline',()=>setMqtt('bg-yellow-500','MQTT Offline'));
 client.on('message',(topic,msg)=>{
-  const txt=msg.toString();
-  if(topic===TOPIC_JSON){ try{ const j=JSON.parse(txt); if(!isNaN(j.s1)) s1=+j.s1; if(!isNaN(j.s2)) s2=+j.s2; }catch(e){return;} }
-  else { const v=parseFloat(txt); if(isNaN(v)) return; if(topic===TOPIC_S1) s1=v; else if(topic===TOPIC_S2) s2=v; else return; }
-  lastMsg=Date.now();
+  const txt=msg.toString().trim();
+  if(topic===TOPIC_STATUS){
+    espOnline = (txt === 'online');
+    if(!espOnline){ stopAlarm(); leaking=false; leakCount=0; $('pipe-leak').classList.add('hidden'); $('alert-banner').classList.add('hidden'); }
+    updateEspStatusUI();
+    return;
+  }
+  if(topic===TOPIC_DATA){
+    try{
+      const j=JSON.parse(txt);
+      if(typeof j.s1==='number' && !isNaN(j.s1)) s1=Math.round(j.s1*100)/100;
+      if(typeof j.s2==='number' && !isNaN(j.s2)) s2=Math.round(j.s2*100)/100;
+      lastMsg=Date.now();
+      espOnline=true;
+    }catch(e){}
+  }
 });
 
-/* ========== ATURAN BOCOR ========== */
-// Selisih (%) = |S1 - S2| / S1 x 100  ->  di atas toleransi = bocor, selain itu normal.
-// Dipakai dashboard, tabel historis, dan CSV agar angkanya selalu sama.
+/* ========== ATURAN BOCOR TERARAH (sama dengan ESP32) ========== */
+// Normal jika S1 <= S2 atau selisih turun <= toleransi (%).
+// BOCOR jika salah satu >= MIN_FLOW dan (S1 - S2) / S1 * 100 > toleransi.
 function evaluate(a,b){
-  const diff=Math.abs(a-b), flowing=a>0 && a>=cfg.min;
-  const pct=flowing ? Math.round(diff/a*1000)/10 : 0;   // 1 desimal, sama dengan yang ditampilkan
-  return {diff, flowing, pct, over: flowing && pct>cfg.tol};
+  const diff = Math.round((a - b)*100)/100; // positif berarti S1 > S2
+  const flowing = Math.max(a, b) >= cfg.min;
+  const pct = (flowing && diff > 0 && a > 0) ? Math.round((diff / a)*1000)/10 : 0;
+  return {diff, flowing, pct, over: flowing && diff > 0 && pct > cfg.tol};
+}
+
+function updateEspStatusUI(){
+  const fresh = lastMsg && (Date.now()-lastMsg) < STALE_MS;
+  const on = !!(espOnline && fresh);
+  const e=$('esp-status');
+  if(on!==deviceOn){
+    addLog(on?'Data sensor diterima (perangkat online)':'Tidak ada data sensor (perangkat offline)',!on);
+    deviceOn=on;
+  }
+  e.textContent = on?'Online':(lastMsg?'Offline':'Menunggu data...');
+  e.className='font-semibold '+(on?'text-brand':'text-gray-500');
+  return on;
 }
 
 /* ========== SAMPLING TIAP 1 DETIK ========== */
 setInterval(()=>{ $('current-time').textContent=new Date().toLocaleString('id-ID'); tick(); },1000);
 
-function setDevice(on){
-  const e=$('esp-status');
-  if(on!==deviceOn){ addLog(on?'Data sensor diterima (perangkat online)':'Tidak ada data sensor (perangkat offline)',!on); deviceOn=on; }
-  e.textContent = on?'Online':(lastMsg?'Offline':'Menunggu data...'); e.className='font-semibold '+(on?'text-brand':'text-gray-500');
-}
 function tick(){
-  const fresh = lastMsg && (Date.now()-lastMsg)<STALE_MS;
-  setDevice(!!fresh);
+  const fresh = updateEspStatusUI();
   if(!fresh) return;
   $('last-data-time').textContent=hhmmss(new Date(lastMsg));
+
   const {diff,flowing,pct,over}=evaluate(s1,s2);
   leakCount = over ? leakCount+1 : 0;
   const nowLeak = leakCount>=cfg.n;
-  if(nowLeak && !leaking){ leaking=true; acked=false; addLog(`Kebocoran terdeteksi (selisih ${pct.toFixed(1)}%)`,true); notify('KEBOCORAN TERDETEKSI',`Selisih ${diff.toFixed(1)} L/menit (${pct.toFixed(1)}%)`); startAlarm(); }
-  if(!nowLeak && leaking){ leaking=false; acked=false; addLog('Debit kembali normal'); stopAlarm(); }
+
+  if(nowLeak && !leaking){
+    leaking=true; acked=false;
+    addLog(`Kebocoran terdeteksi (turun ${pct.toFixed(1)}%)`,true);
+    notify('KEBOCORAN TERDETEKSI',`Selisih ${diff.toFixed(2)} L/menit (turun ${pct.toFixed(1)}%)`);
+    startAlarm();
+  }
+  if(!nowLeak && leaking){
+    leaking=false; acked=false;
+    addLog('Debit kembali normal');
+    stopAlarm();
+  }
+
   render(diff,pct,flowing);
   const lbl=hhmmss(new Date());
-  [rtChart].forEach(c=>{ c.data.labels.push(lbl); c.data.datasets[0].data.push(s1); c.data.datasets[1].data.push(s2); if(c.data.labels.length>60){c.data.labels.shift();c.data.datasets.forEach(d=>d.data.shift());} c.update('none'); });
+  rtChart.data.labels.push(lbl);
+  rtChart.data.datasets[0].data.push(s1);
+  rtChart.data.datasets[1].data.push(s2);
+  if(rtChart.data.labels.length>60){rtChart.data.labels.shift();rtChart.data.datasets.forEach(d=>d.data.shift());}
+  rtChart.update('none');
   records.push([Date.now(),s1,s2,leaking?'Bocor':'Normal']);
 }
+
 function render(diff,pct,flowing){
-  $('v1').textContent=s1.toFixed(1); $('v2').textContent=s2.toFixed(1);
+  $('v1').textContent=s1.toFixed(2);
+  $('v2').textContent=s2.toFixed(2);
   $('g1').setAttribute('stroke-dashoffset',125.6*(1-Math.min(s1/MAX_FLOW,1)));
   $('g2').setAttribute('stroke-dashoffset',125.6*(1-Math.min(s2/MAX_FLOW,1)));
   const col=leaking?'#d32f2f':'#2e7d32';
   $('g2').setAttribute('stroke',col); $('s2-node').style.background=col;
-  $('v-diff').textContent=diff.toFixed(1)+' L/menit'; $('v-diff').style.color=col;
-  $('v-pct').textContent=flowing ? pct.toFixed(1)+' %' : '- % (aliran di bawah '+cfg.min+' L/menit)';
-  $('v-status').textContent=leaking?'BOCOR':'NORMAL'; $('v-status').style.color=col;
+  $('v-diff').textContent=(diff>0?'+':'')+diff.toFixed(2)+' L/menit';
+  $('v-diff').style.color=col;
+  $('v-pct').textContent=flowing ? (diff>0 ? `Turun ${pct.toFixed(1)} %` : '0.0 % (S2 ≥ S1)') : `- % (aliran di bawah ${cfg.min} L/menit)`;
+  $('v-status').textContent=leaking?'BOCOR':'NORMAL';
+  $('v-status').style.color=col;
   $('pipe-leak').classList.toggle('hidden',!leaking);
   $('alert-banner').classList.toggle('hidden',!(leaking&&!acked));
-  $('alert-desc').textContent=`Selisih debit ${diff.toFixed(1)} L/menit (${pct.toFixed(1)}%) melebihi toleransi ${cfg.tol}%.`;
+  $('alert-desc').textContent=`Selisih debit ${diff.toFixed(2)} L/menit (turun ${pct.toFixed(1)}%) melebihi toleransi ${cfg.tol}%.`;
 }
+
 function startAlarm(){ stopAlarm(); if(!cfg.sound) return; beep(); alarmTimer=setInterval(beep,1000); }
 function stopAlarm(){ clearInterval(alarmTimer); alarmTimer=null; }
 function muteAlarm(){ acked=true; stopAlarm(); $('alert-banner').classList.add('hidden'); addLog('Alarm dimatikan manual oleh pengguna'); }
@@ -293,7 +333,7 @@ function muteAlarm(){ acked=true; stopAlarm(); $('alert-banner').classList.add('
 function resetDashboard(){
   if(!confirm('Reset grafik dan log dashboard? (Data historis tidak dihapus)')) return;
   rtChart.data.labels=[]; rtChart.data.datasets.forEach(d=>d.data=[]); rtChart.update();
-  $('log').innerHTML=''; muteAlarm(); leakCount=0; addLog('Dashboard direset oleh pengguna');
+  $('log').innerHTML=''; muteAlarm(); leakCount=0; leaking=false; addLog('Dashboard direset oleh pengguna');
 }
 
 /* ========== HISTORIS ========== */
@@ -309,14 +349,18 @@ function renderHistory(){
   histChart.data.labels=pts.map(r=>new Date(r[0]).toLocaleString('id-ID',{hour12:false}));
   histChart.data.datasets[0].data=pts.map(r=>r[1]); histChart.data.datasets[1].data=pts.map(r=>r[2]); histChart.update('none');
   const show=rows.slice(-200).reverse();
-  $('h-body').innerHTML = show.length ? show.map(r=>{const e=evaluate(r[1],r[2]),b=r[3]==='Bocor';
-    return `<tr class="border-t"><td class="p-2">${new Date(r[0]).toLocaleString('id-ID',{hour12:false})}</td><td class="p-2">${r[1].toFixed(2)}</td><td class="p-2">${r[2].toFixed(2)}</td><td class="p-2">${e.diff.toFixed(2)}</td><td class="p-2">${e.flowing?e.pct.toFixed(1):'-'}</td><td class="p-2 font-bold ${b?'text-danger':'text-brand'}">${r[3]}</td></tr>`}).join('')
-    : '<tr><td colspan="6" class="p-6 text-center text-gray-500">Belum ada data historis</td></tr>';
+  $('h-body').innerHTML = show.length ? show.map(r=>{
+    const e=evaluate(r[1],r[2]), b=r[3]==='Bocor';
+    return `<tr class="border-t"><td class="p-2">${new Date(r[0]).toLocaleString('id-ID',{hour12:false})}</td><td class="p-2">${r[1].toFixed(2)}</td><td class="p-2">${r[2].toFixed(2)}</td><td class="p-2">${(e.diff>0?'+':'')+e.diff.toFixed(2)}</td><td class="p-2">${(e.flowing && e.diff>0)?e.pct.toFixed(1):'0.0'}</td><td class="p-2 font-bold ${b?'text-danger':'text-brand'}">${r[3]}</td></tr>`;
+  }).join('') : '<tr><td colspan="6" class="p-6 text-center text-gray-500">Belum ada data historis</td></tr>';
   $('h-info').textContent=`${rows.length} data pada rentang terpilih (tabel menampilkan 200 terbaru).`;
 }
 function downloadCSV(){
   const rows=filtered(); if(!rows.length){ alert('Tidak ada data untuk diunduh.'); return; }
-  const csv='Waktu,Sensor1_Lmenit,Sensor2_Lmenit,Selisih_Lmenit,Selisih_persen,Status\n'+rows.map(r=>{const e=evaluate(r[1],r[2]);return [new Date(r[0]).toISOString(),r[1],r[2],e.diff.toFixed(3),e.flowing?e.pct.toFixed(1):'',r[3]].join(',')}).join('\n');
+  const csv='Waktu,Sensor1_Lmenit,Sensor2_Lmenit,Selisih_Lmenit,Turun_persen,Status\n'+rows.map(r=>{
+    const e=evaluate(r[1],r[2]);
+    return [new Date(r[0]).toISOString(),r[1].toFixed(2),r[2].toFixed(2),e.diff.toFixed(2),(e.flowing&&e.diff>0)?e.pct.toFixed(1):'0.0',r[3]].join(',');
+  }).join('\n');
   const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'})); a.download='leakguard_historis.csv'; a.click(); URL.revokeObjectURL(a.href);
 }
 function resetHistory(){
