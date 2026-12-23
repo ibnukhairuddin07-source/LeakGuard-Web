@@ -144,7 +144,7 @@ body{background:#f3f8f4}
   <div class="bg-white p-6 rounded-xl border shadow-sm space-y-5">
     <label class="block text-sm font-medium">Toleransi selisih (%)<input id="set-tol" type="number" min="1" max="50" step="0.5" class="mt-1 block w-full border rounded-lg px-3 py-2"></label>
     <label class="block text-sm font-medium">Debit minimum dianggap mengalir (L/menit)<input id="set-min" type="number" min="0" max="10" step="0.1" class="mt-1 block w-full border rounded-lg px-3 py-2"><span class="text-xs text-gray-500 font-normal">Di bawah nilai ini, deteksi bocor diabaikan (hindari alarm palsu).</span></label>
-    <label class="block text-sm font-medium">Jumlah pembacaan berturut-turut sebelum alarm<input id="set-n" type="number" min="1" max="30" class="mt-1 block w-full border rounded-lg px-3 py-2"><span class="text-xs text-gray-500 font-normal">Pembacaan terjadi tiap 1 detik.</span></label>
+    <label class="block text-sm font-medium">Jumlah pembacaan berturut-turut sebelum alarm<input id="set-n" type="number" min="1" max="30" class="mt-1 block w-full border rounded-lg px-3 py-2"><span class="text-xs text-gray-500 font-normal">Pembacaan terjadi tiap 1 detik. Isi 1 = langsung bocor.</span></label>
     <label class="flex items-center gap-2 text-sm font-medium"><input id="set-sound" type="checkbox" class="w-4 h-4"> Bunyi alarm di browser</label>
     <div class="flex flex-wrap gap-3 pt-2">
       <button onclick="saveSettings()" class="bg-brand text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-brand-dark">Simpan</button>
@@ -159,21 +159,21 @@ body{background:#f3f8f4}
 <script>
 /* ========== KONFIGURASI ========== */
 const MQTT_URL = "wss://d22d4d67.ala.dedicated.aws.emqxcloud.com:8084/mqtt";
-const MQTT_USER = "LeakGuard";   // ganti
-const MQTT_PASS = "DestroMonitoringKebcocoranPipa";   // ganti (password lama sebaiknya sudah diganti)
+const MQTT_USER = "LeakGuard";
+const MQTT_PASS = "DestroMonitoringKebcocoranPipa";
 const TOPIC_S1 = "leakguard/sensor1";   // payload: angka, mis. 12.4
 const TOPIC_S2 = "leakguard/sensor2";
 const TOPIC_JSON = "leakguard/data";    // opsional: {"s1":12.4,"s2":11.9}
 const MAX_FLOW = 30, STALE_MS = 5000, MAX_RECORDS = 20000;
 
 /* ========== PENGATURAN ========== */
-let cfg = Object.assign({tol:5, min:1, n:3, sound:true}, JSON.parse(localStorage.getItem('lg_cfg')||'{}'));
+let cfg = Object.assign({tol:5, min:1, n:1, sound:true}, JSON.parse(localStorage.getItem('lg_cfg_v2')||'{}'));
 function loadSettingsForm(){ set_tol.value=cfg.tol; set_min.value=cfg.min; set_n.value=cfg.n; set_sound.checked=cfg.sound; tol_label.textContent=cfg.tol+' %'; }
 const $ = id => document.getElementById(id);
 const set_tol=$('set-tol'),set_min=$('set-min'),set_n=$('set-n'),set_sound=$('set-sound'),tol_label=$('tol-label');
 function saveSettings(){
-  cfg={tol:parseFloat(set_tol.value)||5, min:parseFloat(set_min.value)||0, n:Math.max(1,parseInt(set_n.value)||3), sound:set_sound.checked};
-  localStorage.setItem('lg_cfg',JSON.stringify(cfg)); loadSettingsForm();
+  cfg={tol:parseFloat(set_tol.value)||5, min:parseFloat(set_min.value)||0, n:Math.max(1,parseInt(set_n.value)||1), sound:set_sound.checked};
+  localStorage.setItem('lg_cfg_v2',JSON.stringify(cfg)); loadSettingsForm();
   $('set-msg').textContent='Pengaturan disimpan.'; addLog('Pengaturan disimpan (toleransi '+cfg.tol+'%)');
 }
 async function askNotif(){
@@ -241,6 +241,15 @@ client.on('message',(topic,msg)=>{
   lastMsg=Date.now();
 });
 
+/* ========== ATURAN BOCOR ========== */
+// Selisih (%) = |S1 - S2| / S1 x 100  ->  di atas toleransi = bocor, selain itu normal.
+// Dipakai dashboard, tabel historis, dan CSV agar angkanya selalu sama.
+function evaluate(a,b){
+  const diff=Math.abs(a-b), flowing=a>0 && a>=cfg.min;
+  const pct=flowing ? Math.round(diff/a*1000)/10 : 0;   // 1 desimal, sama dengan yang ditampilkan
+  return {diff, flowing, pct, over: flowing && pct>cfg.tol};
+}
+
 /* ========== SAMPLING TIAP 1 DETIK ========== */
 setInterval(()=>{ $('current-time').textContent=new Date().toLocaleString('id-ID'); tick(); },1000);
 
@@ -254,28 +263,28 @@ function tick(){
   setDevice(!!fresh);
   if(!fresh) return;
   $('last-data-time').textContent=hhmmss(new Date(lastMsg));
-  const diff=Math.abs(s1-s2), flowing=s1>=cfg.min, pct=flowing?diff/s1*100:0;
-  leakCount = (flowing && pct>cfg.tol) ? leakCount+1 : 0;
+  const {diff,flowing,pct,over}=evaluate(s1,s2);
+  leakCount = over ? leakCount+1 : 0;
   const nowLeak = leakCount>=cfg.n;
-  if(nowLeak && !leaking){ leaking=true; acked=false; addLog(`Kebocoran terdeteksi (selisih ${pct.toFixed(0)}%)`,true); notify('KEBOCORAN TERDETEKSI',`Selisih ${diff.toFixed(1)} L/menit (${pct.toFixed(0)}%)`); startAlarm(); }
+  if(nowLeak && !leaking){ leaking=true; acked=false; addLog(`Kebocoran terdeteksi (selisih ${pct.toFixed(1)}%)`,true); notify('KEBOCORAN TERDETEKSI',`Selisih ${diff.toFixed(1)} L/menit (${pct.toFixed(1)}%)`); startAlarm(); }
   if(!nowLeak && leaking){ leaking=false; acked=false; addLog('Debit kembali normal'); stopAlarm(); }
-  render(diff,pct);
+  render(diff,pct,flowing);
   const lbl=hhmmss(new Date());
   [rtChart].forEach(c=>{ c.data.labels.push(lbl); c.data.datasets[0].data.push(s1); c.data.datasets[1].data.push(s2); if(c.data.labels.length>60){c.data.labels.shift();c.data.datasets.forEach(d=>d.data.shift());} c.update('none'); });
   records.push([Date.now(),s1,s2,leaking?'Bocor':'Normal']);
 }
-function render(diff,pct){
+function render(diff,pct,flowing){
   $('v1').textContent=s1.toFixed(1); $('v2').textContent=s2.toFixed(1);
   $('g1').setAttribute('stroke-dashoffset',125.6*(1-Math.min(s1/MAX_FLOW,1)));
   $('g2').setAttribute('stroke-dashoffset',125.6*(1-Math.min(s2/MAX_FLOW,1)));
   const col=leaking?'#d32f2f':'#2e7d32';
   $('g2').setAttribute('stroke',col); $('s2-node').style.background=col;
   $('v-diff').textContent=diff.toFixed(1)+' L/menit'; $('v-diff').style.color=col;
-  $('v-pct').textContent=pct.toFixed(1)+' %';
+  $('v-pct').textContent=flowing ? pct.toFixed(1)+' %' : '- % (aliran di bawah '+cfg.min+' L/menit)';
   $('v-status').textContent=leaking?'BOCOR':'NORMAL'; $('v-status').style.color=col;
   $('pipe-leak').classList.toggle('hidden',!leaking);
   $('alert-banner').classList.toggle('hidden',!(leaking&&!acked));
-  $('alert-desc').textContent=`Selisih debit ${diff.toFixed(1)} L/menit (${pct.toFixed(0)}%) melebihi toleransi ${cfg.tol}%.`;
+  $('alert-desc').textContent=`Selisih debit ${diff.toFixed(1)} L/menit (${pct.toFixed(1)}%) melebihi toleransi ${cfg.tol}%.`;
 }
 function startAlarm(){ stopAlarm(); if(!cfg.sound) return; beep(); alarmTimer=setInterval(beep,1000); }
 function stopAlarm(){ clearInterval(alarmTimer); alarmTimer=null; }
@@ -289,7 +298,7 @@ function resetDashboard(){
 
 /* ========== HISTORIS ========== */
 const toLocalInput=d=>new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);
-function resetFilter(){ const n=new Date(); $('f-from').value=toLocalInput(new Date(n-86400000)); $('f-to').value=toLocalInput(n); $('f-status').value='all'; renderHistory(); }
+function resetFilter(){ const n=new Date(); $('f-from').value=toLocalInput(new Date(n-86400000)); $('f-to').value=''; $('f-status').value='all'; renderHistory(); }
 function filtered(){
   const a=new Date($('f-from').value).getTime()||0, b=new Date($('f-to').value).getTime()||Date.now(), st=$('f-status').value;
   return records.filter(r=>r[0]>=a && r[0]<=b+59999 && (st==='all'||r[3]===st));
@@ -300,14 +309,14 @@ function renderHistory(){
   histChart.data.labels=pts.map(r=>new Date(r[0]).toLocaleString('id-ID',{hour12:false}));
   histChart.data.datasets[0].data=pts.map(r=>r[1]); histChart.data.datasets[1].data=pts.map(r=>r[2]); histChart.update('none');
   const show=rows.slice(-200).reverse();
-  $('h-body').innerHTML = show.length ? show.map(r=>{const d=Math.abs(r[1]-r[2]),p=r[1]>0?d/r[1]*100:0,b=r[3]==='Bocor';
-    return `<tr class="border-t"><td class="p-2">${new Date(r[0]).toLocaleString('id-ID',{hour12:false})}</td><td class="p-2">${r[1].toFixed(2)}</td><td class="p-2">${r[2].toFixed(2)}</td><td class="p-2">${d.toFixed(2)}</td><td class="p-2">${p.toFixed(1)}</td><td class="p-2 font-bold ${b?'text-danger':'text-brand'}">${r[3]}</td></tr>`}).join('')
+  $('h-body').innerHTML = show.length ? show.map(r=>{const e=evaluate(r[1],r[2]),b=r[3]==='Bocor';
+    return `<tr class="border-t"><td class="p-2">${new Date(r[0]).toLocaleString('id-ID',{hour12:false})}</td><td class="p-2">${r[1].toFixed(2)}</td><td class="p-2">${r[2].toFixed(2)}</td><td class="p-2">${e.diff.toFixed(2)}</td><td class="p-2">${e.flowing?e.pct.toFixed(1):'-'}</td><td class="p-2 font-bold ${b?'text-danger':'text-brand'}">${r[3]}</td></tr>`}).join('')
     : '<tr><td colspan="6" class="p-6 text-center text-gray-500">Belum ada data historis</td></tr>';
   $('h-info').textContent=`${rows.length} data pada rentang terpilih (tabel menampilkan 200 terbaru).`;
 }
 function downloadCSV(){
   const rows=filtered(); if(!rows.length){ alert('Tidak ada data untuk diunduh.'); return; }
-  const csv='Waktu,Sensor1_Lmenit,Sensor2_Lmenit,Selisih_Lmenit,Selisih_persen,Status\n'+rows.map(r=>{const d=Math.abs(r[1]-r[2]);return [new Date(r[0]).toISOString(),r[1],r[2],d.toFixed(3),(r[1]>0?d/r[1]*100:0).toFixed(2),r[3]].join(',')}).join('\n');
+  const csv='Waktu,Sensor1_Lmenit,Sensor2_Lmenit,Selisih_Lmenit,Selisih_persen,Status\n'+rows.map(r=>{const e=evaluate(r[1],r[2]);return [new Date(r[0]).toISOString(),r[1],r[2],e.diff.toFixed(3),e.flowing?e.pct.toFixed(1):'',r[3]].join(',')}).join('\n');
   const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'})); a.download='leakguard_historis.csv'; a.click(); URL.revokeObjectURL(a.href);
 }
 function resetHistory(){
