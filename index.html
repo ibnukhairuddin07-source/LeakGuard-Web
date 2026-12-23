@@ -158,12 +158,13 @@ body{background:#f3f8f4}
 
 <script>
 /* ========== KONFIGURASI ========== */
-const MQTT_URL = "wss://pc60fc06.ala.dedicated.aws.emqxcloud.com:8084/mqtt";
-const MQTT_USER = "LeakGuard-Monitoring_Kebocoran_Pipa";   // ganti
-const MQTT_PASS = "DestroGacor123";   // ganti (password lama sebaiknya sudah diganti)
+const MQTT_URL = "wss://d22d4d67.ala.dedicated.aws.emqxcloud.com:8084/mqtt";
+const MQTT_USER = "LeakGuard";
+const MQTT_PASS = "DestroMonitoringKebcocoranPipa";
 const TOPIC_S1 = "leakguard/sensor1";   // payload: angka, mis. 12.4
 const TOPIC_S2 = "leakguard/sensor2";
 const TOPIC_JSON = "leakguard/data";    // opsional: {"s1":12.4,"s2":11.9}
+const TOPIC_CONFIG = "leakguard/config"; // pengaturan untuk ESP32
 const MAX_FLOW = 30, STALE_MS = 5000, MAX_RECORDS = 20000;
 
 /* ========== PENGATURAN ========== */
@@ -174,7 +175,14 @@ const set_tol=$('set-tol'),set_min=$('set-min'),set_n=$('set-n'),set_sound=$('se
 function saveSettings(){
   cfg={tol:parseFloat(set_tol.value)||5, min:parseFloat(set_min.value)||0, n:Math.max(1,parseInt(set_n.value)||3), sound:set_sound.checked};
   localStorage.setItem('lg_cfg',JSON.stringify(cfg)); loadSettingsForm();
-  $('set-msg').textContent='Pengaturan disimpan.'; addLog('Pengaturan disimpan (toleransi '+cfg.tol+'%)');
+  addLog('Pengaturan disimpan (toleransi '+cfg.tol+'%)');
+  if(!client.connected){
+    $('set-msg').textContent='Disimpan di browser, tetapi BELUM terkirim ke ESP32 (MQTT belum terhubung).';
+    return;
+  }
+  client.publish(TOPIC_CONFIG, JSON.stringify({tol:cfg.tol, min:cfg.min, n:cfg.n}), {qos:1, retain:true}, err=>{
+    $('set-msg').textContent = err ? 'Gagal mengirim ke ESP32.' : 'Pengaturan disimpan dan dikirim ke broker.';
+  });
 }
 async function askNotif(){
   if(!('Notification' in window)){ $('set-msg').textContent='Browser ini tidak mendukung notifikasi.'; return; }
@@ -254,7 +262,7 @@ function tick(){
   setDevice(!!fresh);
   if(!fresh) return;
   $('last-data-time').textContent=hhmmss(new Date(lastMsg));
-  const diff=Math.abs(s1-s2), flowing=s1>=cfg.min, pct=flowing?diff/s1*100:0;
+  const diff=Math.abs(s1-s2), flowing=s1>=cfg.min && s1>0, pct=flowing?diff/s1*100:0;
   leakCount = (flowing && pct>cfg.tol) ? leakCount+1 : 0;
   const nowLeak = leakCount>=cfg.n;
   if(nowLeak && !leaking){ leaking=true; acked=false; addLog(`Kebocoran terdeteksi (selisih ${pct.toFixed(0)}%)`,true); notify('KEBOCORAN TERDETEKSI',`Selisih ${diff.toFixed(1)} L/menit (${pct.toFixed(0)}%)`); startAlarm(); }
